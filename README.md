@@ -19,5 +19,5 @@ A lightweight Manifest V3 Chrome extension that adds a dark-mode side panel conn
 ├── sidepanel.js      # Chat state, streaming consumer, and active-tab context extraction
 └── icons/            # Extension toolbar icons
 
-
+```
 <img width="360" height="392" alt="image" src="https://github.com/user-attachments/assets/52b66530-5da8-482e-9c60-3072f3a94c56" />
