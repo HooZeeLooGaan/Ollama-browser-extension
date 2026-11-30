@@ -85,24 +85,65 @@ function addBubble(role, label, initialText = "") {
   return bubble;
 }
 
+function isPdfUrl(url) {
+  return /\.pdf($|[?#])/i.test(url);
+}
+
+async function readPdfSelectionViaClipboard(tabId) {
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    func: () => document.execCommand("copy"),
+  });
+  return (await navigator.clipboard.readText()).trim();
+}
+
 async function getActiveTabContext() {
   try {
-    // 1. Try lastFocusedWindow first (avoids picking up DevTools or side-panel window)
-    let tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    let tab = tabs.find((t) => t.url && !t.url.startsWith("devtools://"));
+    // 1. Query active tab in the last focused normal browser window
+    let tabs = await chrome.tabs.query({
+      active: true,
+      lastFocusedWindow: true,
+      windowType: "normal",
+    });
+    let tab = tabs.find((t) => t.id);
 
-    // 2. Fallback: find any active non-devtools tab across normal browser windows
+    // 2. Fallback: any active tab in a normal browser window
     if (!tab) {
-      const allActive = await chrome.tabs.query({ active: true, windowType: "normal" });
-      tab = allActive.find((t) => t.url && !t.url.startsWith("devtools://"));
+      tabs = await chrome.tabs.query({ active: true, windowType: "normal" });
+      tab = tabs.find((t) => t.id);
     }
 
     if (!tab?.id) {
-      return { error: "No active browser tab found." };
+      return { error: "No active browser tab found. Switch to a webpage tab and try again." };
     }
 
-    if (/^(chrome|chrome-extension|edge|about|view-source|devtools):/.test(tab.url)) {
-      return { error: `Browser internal page (${tab.url.split(":")[0]}://) cannot be scripted.` };
+    const url = tab.url || "";
+    if (!url || /^(chrome|chrome-extension|edge|about|view-source|devtools):/.test(url)) {
+      return { error: `Cannot read internal or empty page (${url || "no URL"}). Open a normal http/https webpage.` };
+    }
+
+    if (isPdfUrl(url) || tab.title?.toLowerCase().endsWith(".pdf")) {
+      // 2. Invoke readPdfSelectionViaClipboard(tab.id) when the user highlighted PDF text
+      try {
+        const selectedPdfText = await readPdfSelectionViaClipboard(tab.id);
+        if (selectedPdfText) {
+          return {
+            title: tab.title || "PDF Selection",
+            url,
+            content: selectedPdfText.slice(0, 12000),
+            isSelection: true,
+          };
+        }
+      } catch {
+        alert("WTH!!")
+      }
+
+      // 3. Optional fallback: full PDF extraction via PDF.js
+      const pdfData = await extractFullPdfText(url, 12000);
+      if (!pdfData.content) {
+        return { error: "This PDF has no selectable text layer." };
+      }
+      return { ...pdfData, isSelection: false };
     }
 
     const results = await chrome.scripting.executeScript({
@@ -114,9 +155,9 @@ async function getActiveTabContext() {
           title: document.title || "Untitled",
           url: location.href,
           content: selected || bodyText.slice(0, 8000),
-          isSelection: Boolean(selected)
+          isSelection: Boolean(selected),
         };
-      }
+      },
     });
 
     const data = results?.[0]?.result;

@@ -11,11 +11,14 @@
   "permissions": [
     "sidePanel",
     "activeTab",
-    "scripting"
+    "scripting",
+    "tabs",
+    "clipboardRead"
   ],
   "host_permissions": [
     "http://localhost:11434/*",
-    "http://127.0.0.1:11434/*"
+    "http://127.0.0.1:11434/*",
+    "<all_urls>"
   ],
   "background": {
     "service_worker": "background.js"
